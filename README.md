@@ -28,3 +28,8 @@ npm start
 - [pi](https://github.com/earendil-works/pi) 的 `pi-ai` 展示了多供应商 LLM 接入方式，采用 MIT 许可证。
 
 本项目尚未选择开源许可证。公开仓库中的项目代码仍保留默认版权保护。
+
+## 示例图片来源
+
+- `public/assets/demo-orbit-*` 改编自 NASA 国际空间站摄影 `ISS029-E-012564`。[NASA 原图记录](https://eol.jsc.nasa.gov/SearchPhotos/photo.pl?mission=ISS029&roll=E&frame=012564)
+- `public/assets/demo-coast-*` 和 `public/assets/demo-glass-*` 的原始来源和再分发条款尚未确认。确定项目许可证前，请先核实或替换这两组图片。
