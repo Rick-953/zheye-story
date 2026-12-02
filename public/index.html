@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+    <meta name="color-scheme" content="light dark">
+    <meta name="theme-color" content="#f8f8f3">
+    <meta name="description" content="一页一页，写下只属于你的故事。">
+    <title>折页 · 把故事，交给下一页</title>
+    <link rel="icon" href="/icons/book-open.svg" type="image/svg+xml">
+    <link rel="stylesheet" href="/vendor/materialize.min.css">
+    <link rel="stylesheet" href="/style.css">
+  </head>
+  <body>
+    <a class="skip" href="#main">跳至内容</a>
+    <header class="site-header">
+      <div class="header-inner">
+        <a class="brand" href="#library" aria-label="折页 · 故事书架">
+          <span class="brand-mark" aria-hidden="true"><span class="icon" data-icon="book-open"></span></span>
+          <span class="brand-name">折页</span><span class="brand-edition">STORY STUDIO</span>
+        </a>
+        <nav class="main-nav" aria-label="主导航">
+          <a href="#library" data-nav="library"><span class="icon" data-icon="library"></span><span>故事</span></a>
+          <a href="#history" data-nav="history"><span class="icon" data-icon="history"></span><span>足迹</span></a>
+          <a href="#art" data-nav="art"><span class="icon" data-icon="images"></span><span>画廊</span></a>
+          <a href="#archive" data-nav="archive"><span class="icon" data-icon="archive"></span><span>存档</span></a>
+        </nav>
+        <div class="header-actions">
+          <button id="theme" class="theme-toggle" type="button" aria-label="切换外观" title="切换外观"><span class="icon" data-icon="moon"></span></button>
+          <a class="button button-settings" href="#settings"><span class="icon" data-icon="settings-2"></span><span>设置</span></a>
+          <a class="button button-new" href="#new"><span class="icon" data-icon="plus"></span><span>写个新故事</span></a>
+        </div>
+      </div>
+    </header>
+    <main id="main" tabindex="-1" aria-live="polite" aria-busy="true"><div class="wrap loading"><span class="icon" data-icon="loader-circle" aria-hidden="true"></span><p>正在翻开故事书……</p></div></main>
+    <footer id="footer" class="site-footer"></footer>
+    <dialog id="dialog" aria-labelledby="dialog-title"></dialog>
+    <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
+    <script src="/vendor/materialize.min.js"></script>
+    <script type="module" src="/app.js"></script>
+  </body>
+</html>
