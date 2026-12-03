@@ -4,39 +4,35 @@
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
     <meta name="color-scheme" content="light dark">
-    <meta name="theme-color" content="#f8f8f3">
-    <meta name="description" content="一页一页，写下只属于你的故事。">
-    <title>折页 · 把故事，交给下一页</title>
-    <link rel="icon" href="/icons/book-open.svg" type="image/svg+xml">
-    <link rel="stylesheet" href="/vendor/materialize.min.css">
-    <link rel="stylesheet" href="/style.css">
+    <meta name="theme-color" content="#191d37">
+    <meta name="description" content="折页是一款本地互动小说。写下世界与角色，让 AI 把相遇画成你的故事。">
+    <title>折页</title>
+    <link rel="icon" href="./icons/book-open.svg" type="image/svg+xml">
+    <link rel="stylesheet" href="./vendor/materialize.min.css">
+    <link rel="stylesheet" href="./style.css">
+    <link rel="stylesheet" href="./title.css">
+    <link rel="stylesheet" href="./reader.css">
+    <link rel="stylesheet" href="./settings.css">
+    <link rel="stylesheet" href="./hosted.css">
   </head>
-  <body>
-    <a class="skip" href="#main">跳至内容</a>
-    <header class="site-header">
-      <div class="header-inner">
-        <a class="brand" href="#library" aria-label="折页 · 故事书架">
-          <span class="brand-mark" aria-hidden="true"><span class="icon" data-icon="book-open"></span></span>
-          <span class="brand-name">折页</span><span class="brand-edition">STORY STUDIO</span>
-        </a>
-        <nav class="main-nav" aria-label="主导航">
-          <a href="#library" data-nav="library"><span class="icon" data-icon="library"></span><span>故事</span></a>
-          <a href="#history" data-nav="history"><span class="icon" data-icon="history"></span><span>足迹</span></a>
-          <a href="#art" data-nav="art"><span class="icon" data-icon="images"></span><span>画廊</span></a>
-          <a href="#archive" data-nav="archive"><span class="icon" data-icon="archive"></span><span>存档</span></a>
-        </nav>
-        <div class="header-actions">
-          <button id="theme" class="theme-toggle" type="button" aria-label="切换外观" title="切换外观"><span class="icon" data-icon="moon"></span></button>
-          <a class="button button-settings" href="#settings"><span class="icon" data-icon="settings-2"></span><span>设置</span></a>
-          <a class="button button-new" href="#new"><span class="icon" data-icon="plus"></span><span>写个新故事</span></a>
+  <body data-page="home">
+    <a class="skip game-skip" href="#main">跳至内容</a>
+    <header class="game-chrome z-depth-1">
+      <div class="game-chrome-inner">
+        <div class="game-shell-bar">
+          <a class="game-brand" href="#home" aria-label="折页，返回标题" title="返回标题"><span class="icon" data-icon="book-open" aria-hidden="true"></span>折页</a>
+          <a class="btn-flat waves-effect waves-classic game-library-link" href="#library" data-nav="library">故事库</a>
+        </div>
+        <div class="game-utilities">
+          <a class="btn-flat waves-effect waves-classic game-utility" href="#settings" aria-label="设置" title="设置"><span class="icon" data-icon="settings-2" aria-hidden="true"></span></a>
+          <button id="theme" class="btn-flat waves-effect waves-classic game-utility" type="button" aria-label="切换外观" title="切换外观"><span class="icon" data-icon="moon" aria-hidden="true"></span></button>
         </div>
       </div>
     </header>
     <main id="main" tabindex="-1" aria-live="polite" aria-busy="true"><div class="wrap loading"><span class="icon" data-icon="loader-circle" aria-hidden="true"></span><p>正在翻开故事书……</p></div></main>
-    <footer id="footer" class="site-footer"></footer>
+    <footer id="footer" hidden></footer>
     <dialog id="dialog" aria-labelledby="dialog-title"></dialog>
     <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
-    <script src="/vendor/materialize.min.js"></script>
-    <script type="module" src="/app.js"></script>
+    <script type="module" src="./app.js"></script>
   </body>
 </html>

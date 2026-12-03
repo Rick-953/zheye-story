@@ -1,8 +1,10 @@
 {
   "name": "zheye-story",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "private": true,
   "type": "module",
+  "exports": { "./hosted": "./hosted.mjs" },
+  "files": ["hosted.mjs", "server.mjs", "lib", "public"],
   "engines": {
     "node": ">=24.0.0"
   },
@@ -11,7 +13,7 @@
     "test": "node --test"
   },
   "dependencies": {
-    "@materializecss/materialize": "2.4.0",
+    "@materializecss/materialize": "1.1.0",
     "lucide-static": "^1.86.0",
     "sharp": "^0.35.6"
   }

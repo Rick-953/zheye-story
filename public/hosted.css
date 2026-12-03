@@ -1,0 +1,172 @@
+:root[data-hosted] {
+  --bg-primary: #f7f7f2;
+  --bg-secondary: #efefe8;
+  --bg-tertiary: #e3e3da;
+  --bg-hover: #d6d6cc;
+  --text-primary: #1a1a1a;
+  --text-secondary: #525252;
+  --border-color: #e0e0d7;
+  --accent-color: #000;
+  --accent-hover: #404040;
+  --focus-ring-color: color-mix(in srgb, var(--text-primary) 42%, transparent);
+  --input-bg: #eeede6;
+  --error-color: #ef4444;
+  --radius-sm: 6px;
+  --radius-md: 10px;
+  --radius-lg: 16px;
+  --radius-xl: 24px;
+  --floating-menu-shadow: 0 16px 34px rgb(0 0 0 / .12);
+  --font-sans: -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", "Noto Sans SC", "Segoe UI", sans-serif;
+  --settings-page: #f3f3ed;
+  --settings-card: #fbfbf7;
+  --settings-overlay: rgb(246 246 243 / .82);
+  --bg: var(--bg-primary);
+  --surface: var(--bg-secondary);
+  --soft: var(--bg-tertiary);
+  --ink: var(--text-primary);
+  --muted: var(--text-secondary);
+  --line: var(--border-color);
+  --primary: var(--accent-color);
+  --primary-dark: var(--accent-hover);
+  --accent: var(--accent-color);
+  --accent-ink: var(--bg-primary);
+  --mint: var(--bg-tertiary);
+  --warn: color-mix(in srgb, var(--error-color), var(--ink) 38%);
+  --warn-bg: color-mix(in srgb, var(--error-color) 10%, var(--surface));
+  --shadow: var(--floating-menu-shadow);
+  --sans: var(--font-sans);
+}
+
+:root[data-hosted][data-theme="dark"] {
+  --bg-primary: #11120f;
+  --bg-secondary: #1b1c18;
+  --bg-tertiary: #292a24;
+  --bg-hover: #36372f;
+  --text-primary: #ececec;
+  --text-secondary: #acacac;
+  --border-color: #2d2e27;
+  --accent-color: #fff;
+  --accent-hover: #e0e0e0;
+  --input-bg: #22231f;
+  --floating-menu-shadow: 0 16px 34px rgb(0 0 0 / .22);
+  --settings-page: var(--bg-secondary);
+  --settings-card: var(--bg-tertiary);
+  --settings-overlay: rgb(0 0 0 / .72);
+}
+
+[data-hosted] :is(a, button, summary, input, select, textarea):focus-visible {
+  outline: 2px solid var(--focus-ring-color);
+  outline-offset: 2px;
+}
+
+[data-hosted] :is(.btn, .btn-flat, .back-link, .settings-dialog .settings-button, .settings-close, .asset-tiles button) {
+  border-radius: var(--radius-md);
+  box-shadow: none;
+  letter-spacing: 0;
+}
+[data-hosted] :is(.btn, .settings-dialog .settings-button-primary) { border-color: transparent; background: var(--accent-color); color: var(--bg-primary); }
+[data-hosted] :is(.btn, .settings-dialog .settings-button-primary):hover { background: var(--accent-hover); filter: none; }
+[data-hosted] :is(.btn-flat, .back-link) { color: var(--ink); }
+[data-hosted] :is(.btn-flat, .back-link, .settings-close, .asset-tiles button):hover { background: var(--bg-hover); color: var(--ink); }
+[data-hosted] .btn:disabled { color: var(--muted) !important; background: var(--bg-tertiary) !important; }
+
+[data-hosted] .game-chrome { box-shadow: none; }
+[data-hosted] .game-chrome-inner { min-height: 56px; }
+[data-hosted] .game-brand { font: 650 17px/1.2 var(--sans); letter-spacing: 0; }
+[data-hosted] :is(.shelf-heading h1, .work-page h1) { font: 650 clamp(24px, 4.8vw, 36px)/1.15 var(--sans); letter-spacing: 0; }
+[data-hosted] :is(.paper, .setup-note, .shelf-card.card) { border: 0; border-radius: var(--radius-lg); box-shadow: var(--shadow); }
+[data-hosted] .shelf-card { overflow: hidden; }
+[data-hosted] :is(.shelf-cover, .shelf-create .shelf-cover, .actor-card) { background: var(--bg-tertiary); }
+[data-hosted] .actor-card { border: 0; border-radius: var(--radius-md); }
+[data-hosted] .asset-tiles button { overflow: hidden; }
+[data-hosted] #toast { border-radius: var(--radius-md); background: var(--bg-tertiary); color: var(--ink); }
+
+:root[data-hosted] .title-screen { --title-veil: #11120f; --title-wash: 17 18 15; --title-shadow: 10 11 9; }
+[data-hosted] .title-logo::after { content: none; }
+[data-hosted] :is(.title-prologue, .title-progress, .title-demo) { color: #f7f7f2; }
+:root[data-hosted] .title-command.btn:not(.title-start) { background: var(--bg-secondary); color: var(--ink); }
+:root[data-hosted] .title-command.btn:not(.title-start):hover { background: var(--bg-hover); }
+:root[data-hosted] .title-start.btn { background: var(--accent-color); color: var(--bg-primary); }
+:root[data-hosted] .title-start.btn:hover { background: var(--accent-hover); }
+:root[data-hosted][data-theme="dark"] .title-start .game-icon,
+:root[data-hosted][data-theme="light"] .title-command:disabled .game-icon { filter: none; }
+[data-hosted] body[data-page="home"] .game-chrome-inner { min-height: 0; }
+[data-hosted] body[data-page="home"] .game-utility { color: var(--ink); background: var(--bg-secondary); }
+[data-hosted] body[data-page="home"] .game-utility:is(:hover, :focus-visible) { background: var(--bg-hover); }
+[data-hosted] .opening-panel { background-image: linear-gradient(rgb(17 18 15 / .65), rgb(17 18 15 / .88)), url('./assets/title-coast.webp'); }
+
+[data-hosted] :is(.settings-tabs [role="tab"], .shelf-tab.btn-flat) { border: 0; border-radius: var(--radius-md); }
+[data-hosted] :is(.settings-tabs [role="tab"], .shelf-tab.btn-flat):is(:hover, [aria-selected="true"]) { background: var(--bg-tertiary); color: var(--ink); }
+[data-hosted] :is(.game-form input:not([type="checkbox"]), .game-form textarea, .game-form select,
+  .shelf-format select, .settings-dialog .settings-input, .gal-note textarea) {
+  padding-inline: 10px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+  background: var(--input-bg);
+  color: var(--ink);
+}
+[data-hosted] :is(.game-form input:not([type="checkbox"]), .game-form textarea, .game-form select, .settings-dialog .settings-input):focus {
+  border-color: var(--muted) !important;
+  box-shadow: none !important;
+}
+[data-hosted] :is(.game-form .check-line, .settings-check) { display: flex; align-items: center; gap: 8px; }
+[data-hosted] :is(.check-line, .settings-check) input[type="checkbox"] { position: static; opacity: 1; pointer-events: auto; accent-color: var(--accent-color); }
+[data-hosted] [type="checkbox"] + span:not(.lever) { height: auto; padding-inline-start: 0; line-height: inherit; }
+[data-hosted] [type="checkbox"] + span:not(.lever)::before { content: none; }
+
+[data-hosted] :is(dialog.settings-dialog, dialog.gal-menu) { border: 0; border-radius: var(--radius-xl); background: var(--settings-page); box-shadow: var(--shadow); }
+[data-hosted] :is(dialog.settings-dialog, dialog.gal-menu)::backdrop { background: var(--settings-overlay); }
+[data-hosted] dialog.settings-dialog { width: min(700px, calc(100% - 22px)); }
+[data-hosted] :is(.settings-header, .settings-tabs) { color: var(--ink); background: transparent; }
+[data-hosted] .settings-header { padding-block: 12px; border: 0; }
+[data-hosted] .settings-header h1 { font-size: 20px; }
+[data-hosted] .settings-close { color: var(--ink); }
+[data-hosted] .settings-tabs { padding-bottom: 8px; }
+[data-hosted] .settings-tabs [role="tab"] { font-size: 13px; }
+[data-hosted] .settings-card { border: 0; border-radius: var(--radius-lg); background: var(--settings-card); }
+[data-hosted] .settings-card > h2 { margin: 0 0 8px; font: 650 19px/1.3 var(--sans); }
+[data-hosted] :is(.settings-profile-heading strong, .settings-lede) { font-size: 14px; }
+[data-hosted] :is(.settings-field-label, .settings-hint, .settings-profile-meta, .settings-muted, .settings-state, .settings-button, .settings-metric-detail) { font-size: 12px; }
+[data-hosted] .settings-profile-meta { margin: 4px 0 0; color: var(--muted); }
+[data-hosted] .settings-button-secondary { background: var(--bg-tertiary); }
+[data-hosted] .settings-button-secondary:hover { border-color: var(--line); background: var(--bg-hover); }
+[data-hosted] .settings-metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); background: var(--bg-secondary); border: 0; border-radius: var(--radius-md); }
+[data-hosted] .settings-metric:nth-child(3) { border-left: 0; }
+[data-hosted] .settings-metric:nth-child(n + 3) { border-top: 1px solid var(--line); }
+[data-hosted] .settings-table-wrap { border: 0; border-radius: var(--radius-md); background: var(--bg-secondary); }
+[data-hosted] .settings-call-table { font-size: 12px; }
+[data-hosted] .settings-backup-note { border: 0; border-radius: var(--radius-md); background: var(--bg-secondary); }
+
+[data-hosted] .gal-reader {
+  --gal-ink: var(--ink);
+  --gal-muted: var(--muted);
+  --gal-line: var(--line);
+  --gal-coral: var(--text-secondary);
+  --gal-panel: var(--surface);
+  background: var(--bg);
+  color-scheme: inherit;
+}
+[data-hosted] .gal-stage { border-radius: var(--radius-lg); background: var(--bg-tertiary); box-shadow: var(--shadow); }
+[data-hosted] .gal-stage::after { background: linear-gradient(180deg, #11120f55, transparent 25%, transparent 52%, #11120f55); }
+[data-hosted] :is(.gal-top h1, .gal-stats, .gal-counter, .gal-job, .gal-wait, .gal-error, .gal-ending) {
+  border: 0;
+  border-radius: var(--radius-md);
+  background: var(--surface);
+  color: var(--ink);
+  letter-spacing: 0;
+}
+[data-hosted] .gal-counter span, [data-hosted] .gal-chapters li::marker { color: var(--muted); }
+[data-hosted] .gal-error { color: var(--warn); }
+[data-hosted] .gal-reader .gal-control { border: 0; border-radius: var(--radius-md); background: var(--bg-tertiary); color: var(--ink); }
+[data-hosted] .gal-reader .gal-control:not(:disabled):hover { background: var(--bg-hover); }
+[data-hosted] .gal-reader .gal-primary { background: var(--accent-color); color: var(--bg-primary); }
+[data-hosted] .gal-reader .gal-primary:not(:disabled):hover { background: var(--accent-hover); }
+[data-hosted] .gal-stat meter::-webkit-meter-bar { background: var(--bg-hover); }
+[data-hosted] .gal-stat meter::-webkit-meter-optimum-value { background: var(--accent-color); }
+[data-hosted] .gal-stat meter::-moz-meter-bar { background: var(--accent-color); }
+[data-hosted] .gal-dialogue { border: 0; border-radius: var(--radius-lg); background: rgb(17 18 15 / .8); box-shadow: var(--shadow); color: #f7f7f2; }
+[data-hosted] .gal-speaker { border-radius: var(--radius-sm); background: #292a24; box-shadow: none; }
+[data-hosted] .gal-line { color: inherit; }
+[data-hosted] :is(.title-screen a, .gal-hit, .gal-line, .gal-choices):focus-visible { outline-color: #f7f7f2; }
+[data-hosted] .gal-menu > header { background: var(--settings-page); box-shadow: none; }
+[data-hosted] .gal-chapters li[aria-current] { border: 0; border-radius: var(--radius-md); background: var(--bg-tertiary); }

@@ -57,9 +57,11 @@ const checkbox = (text, name, hint = '') => {
 
 const money = value => value == null ? '—' : `$${Number(value).toFixed(4)}`
 const count = value => new Intl.NumberFormat('zh-CN', { maximumFractionDigits: 0 }).format(value ?? 0)
+const points = value => value == null ? '未报告' : `${value.toLocaleString('zh-CN', { maximumSignificantDigits: 15 })} 点`
 const escapePath = value => encodeURIComponent(value)
+const storyBackup = ({ format, version, createdAt, stories, media }) => ({ format, version, createdAt, stories, media })
 
-export function openSettings({ state: initialState, api, refresh }) {
+export function openSettings({ state: initialState, api, refresh, initialTab = 'providers' }) {
   if (typeof api !== 'function' || typeof refresh !== 'function') {
     throw new TypeError('openSettings 需要 api 和 refresh 函数。')
   }
@@ -67,12 +69,23 @@ export function openSettings({ state: initialState, api, refresh }) {
   if (currentDialog?.open) return currentDialog
   currentDialog?.remove()
 
+  const hosted = initialState.hosted === true
+  const sections = [
+    ['providers', hosted ? 'RPass' : 'API 与模型'],
+    ...(!hosted ? [['catalog', '模型目录']] : []),
+    ['budget', hosted ? '次数上限与偏好' : '预算与偏好'],
+    ['usage', hosted ? '调用记录' : '费用与缓存'],
+    ['backup', '数据备份'],
+  ]
   let state = initialState
   let usage = null
+  let usageDay = ''
+  let usageError = ''
+  let usageRequest = 0
   let models = []
-  let editingId = ''
+  let editingId = initialState.settings.textId
   let selectedModel = null
-  let activeTab = 'providers'
+  let activeTab = sections.some(([tab]) => tab === initialTab) ? initialTab : 'providers'
   let statusMessage = ''
   let modelLoadError = ''
 
@@ -80,21 +93,15 @@ export function openSettings({ state: initialState, api, refresh }) {
   dialog.setAttribute('aria-label', '设置')
   dialog.innerHTML = `
     <header class="settings-header">
-      <div><span class="settings-eyebrow">折页 · 工作台</span><h1>设置</h1></div>
+      <div><h1>游戏设置</h1></div>
       <button class="settings-close" type="button" aria-label="关闭设置"><span aria-hidden="true">×</span></button>
     </header>
     <nav class="settings-tabs" aria-label="设置分类" role="tablist">
-      <button type="button" role="tab" data-tab="providers" aria-selected="true">API 与模型</button>
-      <button type="button" role="tab" data-tab="budget" aria-selected="false">预算与偏好</button>
-      <button type="button" role="tab" data-tab="usage" aria-selected="false">费用与缓存</button>
-      <button type="button" role="tab" data-tab="backup" aria-selected="false">数据备份</button>
+      ${sections.map(([tab, label]) => `<button type="button" role="tab" data-tab="${tab}">${label}</button>`).join('')}
     </nav>
     <div class="settings-feedback" role="status" aria-live="polite" hidden></div>
     <main class="settings-main">
-      <section class="settings-panel" data-panel="providers" role="tabpanel"></section>
-      <section class="settings-panel" data-panel="budget" role="tabpanel" hidden></section>
-      <section class="settings-panel" data-panel="usage" role="tabpanel" hidden></section>
-      <section class="settings-panel" data-panel="backup" role="tabpanel" hidden></section>
+      ${sections.map(([tab]) => `<section class="settings-panel" data-panel="${tab}" role="tabpanel" hidden></section>`).join('')}
     </main>`
 
   for (const button of dialog.querySelectorAll('[data-tab]')) {
@@ -103,14 +110,6 @@ export function openSettings({ state: initialState, api, refresh }) {
     panel.id = `settings-panel-${button.dataset.tab}`
     button.setAttribute('aria-controls', panel.id)
     panel.setAttribute('aria-labelledby', button.id)
-  }
-
-  if (!document.querySelector('[data-settings-styles]')) {
-    const stylesheet = element('link')
-    stylesheet.rel = 'stylesheet'
-    stylesheet.href = new URL('./settings.css', import.meta.url)
-    stylesheet.dataset.settingsStyles = ''
-    document.head.append(stylesheet)
   }
 
   document.body.append(dialog)
@@ -143,6 +142,62 @@ export function openSettings({ state: initialState, api, refresh }) {
       panel.hidden = panel.dataset.panel !== tab
     }
     if (tab === 'usage') void loadUsage()
+    if (tab === 'catalog' && !catalog.ready) void findModels(1)
+  }
+
+  function rpassPanel() {
+    const section = element('section', 'settings-card')
+    section.append(element('h2', '', 'RPass 生成服务'),
+      element('p', 'settings-lede', 'RPass 管理可用模型、账户额度与计费。账户额度和实际扣费以 RAI 为准。'))
+    for (const profile of state.profiles) {
+      const item = element('article', 'settings-profile')
+      const heading = element('div', 'settings-profile-heading')
+      heading.append(element('strong', '', profile.kind === 'text' ? '文本生成' : '图片生成'),
+        element('span', `settings-state${profile.ready ? '' : ' is-pending'}`, profile.ready ? '已开通' : '暂未开通'))
+      item.append(heading, element('p', 'settings-profile-meta', [profile.name, profile.model].filter(Boolean).join(' · ')))
+      section.append(item)
+    }
+    $('[data-panel="providers"]').replaceChildren(section)
+  }
+
+  const catalog = { ready: false, request: 0, page: 1 }
+  function catalogPanel() {
+    const panel = $('[data-panel="catalog"]')
+    if (panel.childElementCount) return
+    panel.innerHTML = `<div class="settings-card"><div class="settings-card-heading"><h2>近一年发布的模型</h2></div>
+      <p class="settings-lede">来自 models.dev 的公开资料。你的 API 能用哪些模型，以服务商返回的列表为准。</p>
+      <form class="catalog-search"><label>名称或厂商<input name="q" type="search" placeholder="例如 Gemini"></label>
+        <label>输入<select name="input" class="browser-default"><option value="">全部</option><option value="text">文本</option><option value="image">图像</option><option value="audio">音频</option><option value="video">视频</option></select></label>
+        <label>输出<select name="output" class="browser-default"><option value="">全部</option><option value="text">文本</option><option value="image">图像</option><option value="audio">音频</option></select></label><button class="btn waves-effect">查找</button></form>
+      <p class="catalog-count" role="status"></p><div class="catalog-results"></div><div class="catalog-pages"><button type="button" class="btn-flat waves-effect">上一页</button><button type="button" class="btn-flat waves-effect">下一页</button></div></div>`
+    panel.querySelector('form').onsubmit = event => { event.preventDefault(); void findModels(1) }
+    const [previous, next] = panel.querySelectorAll('.catalog-pages button')
+    previous.onclick = () => findModels(catalog.page - 1)
+    next.onclick = () => findModels(catalog.page + 1)
+  }
+  async function findModels(page) {
+    const panel = $('[data-panel="catalog"]')
+    const counter = panel.querySelector('.catalog-count')
+    const results = panel.querySelector('.catalog-results')
+    const [previous, next] = panel.querySelectorAll('.catalog-pages button')
+    const requestId = ++catalog.request
+    counter.textContent = '正在读取模型目录…'
+    previous.disabled = next.disabled = true
+    try {
+      const query = new URLSearchParams(new FormData(panel.querySelector('form')))
+      query.set('page', page)
+      const result = await api(`/api/catalog?${query}`)
+      if (catalog.request !== requestId) return
+      catalog.ready = true; catalog.page = result.page
+      counter.textContent = `${result.total} 个匹配 · 第 ${page} 页`
+      results.replaceChildren(...result.models.map(model => {
+        const item = element('article', 'catalog-model')
+        item.append(element('strong', '', model.id), element('span', '', `${model.provider || model.source} · ${model.released}`),
+          element('small', '', `输入 ${(model.input || []).join(' / ') || '未知'}　输出 ${(model.output || []).join(' / ') || '未知'}${model.context ? `　上下文 ${count(model.context)}` : ''}`))
+        return item
+      }))
+      previous.disabled = page <= 1; next.disabled = page * 30 >= result.total
+    } catch (error) { if (catalog.request === requestId) { results.replaceChildren(); counter.textContent = error.message } }
   }
 
   function profileForm() {
@@ -163,14 +218,14 @@ export function openSettings({ state: initialState, api, refresh }) {
       const actions = element('div', 'settings-profile-actions')
       const edit = element('button', 'settings-text-button', '编辑')
       edit.type = 'button'
-      edit.addEventListener('click', () => fillForm(profile))
+      edit.addEventListener('click', () => fillForm(profile, true))
       const remove = element('button', 'settings-text-button is-danger', '移除')
       remove.type = 'button'
       remove.addEventListener('click', async () => {
         if (!window.confirm(`移除「${profile.name || profile.base}」？`)) return
         remove.disabled = true
         try {
-          await syncState(await request('DELETE', `/api/profiles/${escapePath(profile.id)}`))
+          await syncState(await api(`/api/profiles/${escapePath(profile.id)}`, undefined, 'DELETE'))
           editingId = ''
           statusMessage = 'API 已移除。'
           render()
@@ -192,7 +247,7 @@ export function openSettings({ state: initialState, api, refresh }) {
         <div class="settings-grid settings-grid-two settings-provider-address"></div>
         <div class="settings-model-row"><div class="settings-model-field"></div><button class="settings-button settings-button-secondary settings-model-load" type="button">检测并读取模型</button></div>
         <section class="settings-model-info" aria-live="polite" hidden></section>
-    <details class="settings-details" open><summary>价格与高级选项</summary>
+    <details class="settings-details"><summary>价格与高级选项</summary>
           <p class="settings-hint">价格单位为 USD / 百万 token，图片价格为 USD / 张。空白字段按未知价格处理。</p>
           <div class="settings-grid settings-price-fields"></div>
           <div class="settings-grid settings-grid-two settings-advanced-fields"></div>
@@ -241,9 +296,24 @@ export function openSettings({ state: initialState, api, refresh }) {
     advanced.insertAdjacentElement('beforebegin', checkbox('启用提示词缓存写入', 'cacheWrite', '适用于支持缓存控制的 Anthropic 服务商。'))
     advanced.insertAdjacentElement('beforebegin', checkbox('保存后设为当前使用的 API', 'active'))
     editor.querySelector('.settings-model-load').addEventListener('click', loadModels)
-    form.elements.kind.addEventListener('change', updateKind)
+    form.elements.kind.addEventListener('change', () => {
+      const active = profiles.find(profile => profile.id === state.settings[`${form.elements.kind.value}Id`])
+      if (active) return fillForm(active)
+      editingId = ''; form.elements.key.value = ''; updateKind()
+    })
     form.elements.preset.addEventListener('change', applyPreset)
     form.elements.protocol.addEventListener('change', updateAdvanced)
+    form.elements.base.addEventListener('change', () => {
+      let address
+      try { address = new URL(form.elements.base.value) } catch { return }
+      const preset = presets.find(item => item.kind === form.elements.kind.value && new URL(item.base).hostname === address.hostname)
+      const routes = { responses: 'responses', 'chat/completions': 'chat', messages: 'anthropic', 'images/generations': 'images' }
+      const match = Object.keys(routes).find(suffix => address.pathname.replace(/\/+$/, '').endsWith(`/${suffix}`))
+      const detected = match ? routes[match] : preset?.protocol
+      if (protocols[form.elements.kind.value].some(([value]) => value === detected)) form.elements.protocol.value = detected
+      if (!form.elements.name.value) form.elements.name.value = preset?.name || address.hostname
+      updateAdvanced()
+    })
     form.elements.model.addEventListener('input', updateModelInfo)
     form.elements.model.addEventListener('input', () => form.elements.model.setCustomValidity(''))
     form.addEventListener('submit', saveProfile)
@@ -271,6 +341,8 @@ export function openSettings({ state: initialState, api, refresh }) {
     updateAdvanced()
     updateModelInfo()
     if (!editingId) form.elements.active.checked = !profiles.some(item => item.kind === form.elements.kind.value && state.settings?.[`${item.kind}Id`] === item.id)
+    const selected = profiles.find(profile => profile.id === editingId)
+    if (selected) fillForm(selected)
 
     function updateKind() {
       const kind = form.elements.kind.value
@@ -300,19 +372,21 @@ export function openSettings({ state: initialState, api, refresh }) {
     }
 
     function applyPreset() {
+      if (!form.elements.preset.value) return
       const preset = presets[Number(form.elements.preset.value)]
       if (!preset) return
+      if (form.elements.base.value !== preset.base) form.elements.key.value = ''
       form.elements.name.value = preset.name
       form.elements.base.value = preset.base
       form.elements.protocol.value = preset.protocol
       form.elements.model.value = preset.model ?? ''
-      if (preset.effort) form.elements.effort.value = preset.effort
-      if (preset.cacheKey) form.elements.cacheKey.checked = true
+      form.elements.effort.value = preset.effort || ''
+      form.elements.cacheKey.checked = Boolean(preset.cacheKey)
       updateAdvanced()
       updateModelInfo()
     }
 
-    function fillForm(profile) {
+    function fillForm(profile, scroll = false) {
       editingId = profile.id
       models = []
       selectedModel = null
@@ -334,11 +408,12 @@ export function openSettings({ state: initialState, api, refresh }) {
       form.elements.active.checked = state.settings?.[`${profile.kind}Id`] === profile.id
       for (const [name] of priceFields) form.elements[`price-${name}`].value = profile.prices?.[name] ?? ''
       form.elements.preset.value = ''
+      if (profile.kind === 'image') datalist.replaceChildren(...(state.imageModels || []).map(id => new Option(id, id)))
       editor.querySelector('#settings-provider-title').textContent = `编辑 ${profile.name}`
       editor.querySelector('.settings-save-profile').textContent = '保存更改'
       updateAdvanced()
       updateModelInfo()
-      form.scrollIntoView({ block: 'nearest', behavior: 'smooth' })
+      if (scroll) form.scrollIntoView({ block: 'nearest', behavior: 'smooth' })
     }
 
     function readProfile() {
@@ -456,8 +531,9 @@ export function openSettings({ state: initialState, api, refresh }) {
       const button = editor.querySelector('.settings-save-profile')
       button.disabled = true
       try {
-        await syncState(await api('/api/profiles', readProfile()))
-        editingId = ''
+        const saved = await api('/api/profiles', readProfile())
+        await syncState(saved)
+        editingId = saved.profile.id
         models = []
         selectedModel = null
         statusMessage = 'API 配置已保存。'
@@ -473,37 +549,40 @@ export function openSettings({ state: initialState, api, refresh }) {
   function budgetForm() {
     const panel = $('[data-panel="budget"]')
     const settings = state?.settings ?? {}
+    const title = hosted ? '次数上限与偏好' : '预算与偏好'
     const section = element('section', 'settings-card settings-budget-card')
     section.innerHTML = `
-      <div class="settings-card-heading"><div><span class="settings-eyebrow">用量控制</span><h2>预算与偏好</h2></div></div>
-      <p class="settings-lede">费用按实际 API 用量和已填写单价估算。达到次数或预算上限时，应用会暂停新的付费生成。</p>
+      <div class="settings-card-heading"><div>${hosted ? '' : '<span class="settings-eyebrow">用量控制</span>'}<h2>${title}</h2></div></div>
+      <p class="settings-lede">${hosted ? '设置本账户在折页中的每日生成次数上限。达到上限时，折页会暂停对应的生成。RPass 账户额度由 RAI 管理。' : '费用按实际 API 用量和已填写单价估算。达到次数或预算上限时，应用会暂停新的付费生成。'}</p>
       <form class="settings-form settings-budget-form">
-        <div class="settings-grid settings-grid-two settings-active-profiles"></div>
+        ${hosted ? '' : '<div class="settings-grid settings-grid-two settings-active-profiles"></div>'}
         <div class="settings-grid settings-grid-three settings-budget-fields"></div>
         <label class="settings-check settings-prewrite"><input name="prewrite" type="checkbox"><span>预写下一节的三条分支</span><span class="settings-hint">开启后，进入新章节时会额外发起文本生成。</span></label>
         <div class="settings-form-actions"><button class="settings-button settings-button-primary" type="submit">保存偏好</button></div>
       </form>`
     const form = section.querySelector('form')
-    const profiles = state?.profiles ?? []
-    const selectors = section.querySelector('.settings-active-profiles')
-    for (const [kind, label] of [['text', '当前文本 API'], ['image', '当前生图 API']]) {
-      const options = [['', '不使用']]
-      options.push(...profiles.filter(profile => profile.kind === kind).map(profile => [profile.id, `${profile.name} · ${profile.model || '未选模型'}`]))
-      const input = field(label, `${kind}Id`, 'text', { choices: options })
-      input.querySelector('select').value = settings[`${kind}Id`] ?? ''
-      selectors.append(input)
+    if (!hosted) {
+      const selectors = section.querySelector('.settings-active-profiles')
+      for (const [kind, label] of [['text', '当前文本 API'], ['image', '当前生图 API']]) {
+        const options = [['', '不使用']]
+        options.push(...state.profiles.filter(profile => profile.kind === kind).map(profile => [profile.id, `${profile.name} · ${profile.model || '未选模型'}`]))
+        const input = field(label, `${kind}Id`, 'text', { choices: options })
+        input.querySelector('select').value = settings[`${kind}Id`] ?? ''
+        selectors.append(input)
+      }
     }
     const limits = section.querySelector('.settings-budget-fields')
-    limits.classList.add('settings-grid-three')
     limits.append(
       field('每日文本调用次数', 'dailyText', 'number', { required: true, min: 0, max: 5000, step: 1, hint: '填写 0 可暂停文本生成。' }),
       field('每日生图调用次数', 'dailyImage', 'number', { required: true, min: 0, max: 5000, step: 1, hint: '填写 0 可暂停生图。' }),
-      field('每日美元预算', 'dailyMoney', 'number', { min: 0, max: 100000, placeholder: '留空表示不设费用上限', hint: '调用估价超过预算时会暂停。' }),
-      field('单次最大输出 token', 'maxOutput', 'number', { required: true, min: 512, max: 32768, step: 1, hint: '允许范围 512–32768。' }),
     )
+    if (!hosted) {
+      limits.append(field('每日美元预算', 'dailyMoney', 'number', { min: 0, max: 100000, placeholder: '留空表示不设费用上限', hint: '调用估价超过预算时会暂停。' }))
+      form.elements.dailyMoney.value = settings.dailyMoney ?? ''
+    }
+    limits.append(field('单次最大输出 token', 'maxOutput', 'number', { required: true, min: 512, max: 32768, step: 1, hint: '允许范围 512–32768。' }))
     form.elements.dailyText.value = settings.dailyText ?? 18
     form.elements.dailyImage.value = settings.dailyImage ?? 4
-    form.elements.dailyMoney.value = settings.dailyMoney ?? ''
     form.elements.maxOutput.value = settings.maxOutput ?? 8192
     form.elements.prewrite.checked = settings.prewrite === true
     form.addEventListener('submit', async event => {
@@ -512,14 +591,15 @@ export function openSettings({ state: initialState, api, refresh }) {
       const button = form.querySelector('button[type="submit"]')
       button.disabled = true
       const body = {
-        textId: form.elements.textId.value, imageId: form.elements.imageId.value,
+        textId: hosted ? settings.textId : form.elements.textId.value,
+        imageId: hosted ? settings.imageId : form.elements.imageId.value,
         dailyText: Number(form.elements.dailyText.value), dailyImage: Number(form.elements.dailyImage.value),
-        dailyMoney: form.elements.dailyMoney.value === '' ? null : Number(form.elements.dailyMoney.value),
+        dailyMoney: hosted || form.elements.dailyMoney.value === '' ? null : Number(form.elements.dailyMoney.value),
         maxOutput: Number(form.elements.maxOutput.value), prewrite: form.elements.prewrite.checked,
       }
       try {
-        await syncState(await request('PUT', '/api/settings', body))
-        statusMessage = '预算与偏好已保存。'
+        await syncState(await api('/api/settings', body, 'PUT'))
+        statusMessage = `${title}已保存。`
         render()
       } catch (error) {
         setStatus(error.message || '保存设置失败。', true)
@@ -530,43 +610,50 @@ export function openSettings({ state: initialState, api, refresh }) {
     panel.replaceChildren(section)
   }
 
-  async function loadUsage() {
+  async function loadUsage(day = usageDay) {
     const panel = $('[data-panel="usage"]')
+    const request = ++usageRequest
+    usageDay = day
     panel.setAttribute('aria-busy', 'true')
     try {
-      const day = panel.querySelector('[name="usageDay"]')?.value || ''
-      usage = await api(`/api/usage${day ? `?day=${encodeURIComponent(day)}` : ''}`)
+      const result = await api(`/api/usage${day ? `?day=${encodeURIComponent(day)}` : ''}`)
+      if (request !== usageRequest) return
+      usage = result
       usageError = ''
     } catch (error) {
-      usageError = error.message || '无法读取今日用量。'
+      if (request !== usageRequest) return
+      usage = null
+      usageError = error.message || '无法读取用量。'
     } finally {
-      panel.setAttribute('aria-busy', 'false')
-      usagePanel()
+      if (request === usageRequest) {
+        panel.setAttribute('aria-busy', 'false')
+        usagePanel()
+      }
     }
   }
 
   function usagePanel() {
     const panel = $('[data-panel="usage"]')
-    const day = usage?.day || new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Shanghai' }).format(new Date())
+    const day = usage?.day || usageDay || new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Shanghai' }).format(new Date())
     const totals = usage?.totals ?? {}
     const settings = state?.settings ?? {}
-    const dailyMoney = settings.dailyMoney
-    const costs = Number(totals.spent ?? 0) + Number(totals.estimated ?? 0) + Number(totals.reserved ?? 0)
-    const fraction = dailyMoney > 0 ? Math.min(100, costs / dailyMoney * 100) : 0
-    const cachedRatio = totals.cacheInput ? totals.cached / totals.cacheInput : null
     const section = element('section', 'settings-card settings-usage-card')
     const header = element('div', 'settings-card-heading settings-usage-heading')
     const heading = element('div')
-    heading.append(element('span', 'settings-eyebrow', '今日运行状况'), element('h2', '', '费用与缓存'))
+    if (!hosted) heading.append(element('span', 'settings-eyebrow', '今日运行状况'))
+    heading.append(element('h2', '', hosted ? '折页调用记录' : '费用与缓存'))
     const dateField = field('统计日期', 'usageDay', 'date')
     dateField.classList.add('settings-date-field')
     dateField.querySelector('input').value = day
     dateField.querySelector('input').addEventListener('change', event => {
       usage = null
-      void loadUsageForDay(event.target.value)
+      usageError = ''
+      void loadUsage(event.target.value)
+      usagePanel()
     })
     header.append(heading, dateField)
     section.append(header)
+    if (hosted) section.append(element('p', 'settings-lede', '扣点按 RPass 回执汇总。回执余额是当次调用结算时的记录，实时余额以 RAI 为准。'))
 
     if (usageError) {
       const error = element('p', 'settings-feedback is-error', usageError)
@@ -574,14 +661,110 @@ export function openSettings({ state: initialState, api, refresh }) {
       section.append(error)
     }
     const metrics = element('div', 'settings-metrics')
-    metrics.append(
-      metric('供应商账单', money(totals.spent), 'API 已返回的费用'),
-      metric('费用估算', money(Number(totals.estimated ?? 0) + Number(totals.reserved ?? 0)), '含预留与待结算'),
-      metric('文本调用', `${count(totals.text)} / ${count(settings.dailyText ?? 18)}`, '今日调用次数'),
-      metric('图片调用', `${count(totals.image)} / ${count(settings.dailyImage ?? 4)}`, '今日调用次数'),
-    )
-    section.append(metrics)
+    if (!hosted) {
+      metrics.append(
+        metric('供应商账单', money(totals.spent), 'API 已返回的费用'),
+        metric('费用估算', money(Number(totals.estimated ?? 0) + Number(totals.reserved ?? 0)), '含预留与待结算'),
+      )
+    }
+    if (!hosted || usage) {
+      for (const [title, value, limit] of [['文本调用', totals.text, settings.dailyText ?? 18], ['图片调用', totals.image, settings.dailyImage ?? 4]]) {
+        metrics.append(hosted ? metric(title, count(value), `当前每日上限 ${count(limit)} 次`) :
+          metric(title, `${count(value)} / ${count(limit)}`, '当日调用次数'))
+      }
+      if (hosted) {
+        const reports = totals.pointReports ?? 0
+        const calls = (totals.text ?? 0) + (totals.image ?? 0)
+        metrics.append(metric('已报告扣点', reports ? points(totals.points) : '暂无回执', `${count(reports)} / ${count(calls)} 次调用有扣点回执`))
+        if (totals.cacheReports > 0 && totals.cacheInput > 0) {
+          const coverage = (totals.cached / totals.cacheInput * 100).toFixed(1)
+          metrics.append(metric('文本缓存覆盖率', `${coverage}%`, `${count(totals.cacheReports)} / ${count(totals.text)} 次文本调用报告缓存`))
+        }
+      }
+      section.append(metrics)
+    }
+    if (!hosted) appendStandaloneCosts(section, totals, settings.dailyMoney)
+    if (hosted && !usage) {
+      panel.replaceChildren(section)
+      return
+    }
 
+    const calls = element('section', 'settings-calls')
+    const callsHeader = element('div', 'settings-card-heading')
+    callsHeader.append(element('h3', '', '调用记录'), element('span', 'settings-count', `${count(usage?.entries?.length)} 条`))
+    calls.append(callsHeader)
+    const entries = (usage?.entries ?? []).slice(0, 100)
+    if (!entries.length && !usageError) calls.append(element('p', 'settings-empty', '这一天还没有 API 调用。'))
+    if (entries.length) {
+      const wrap = element('div', 'settings-table-wrap')
+      const table = element('table', 'settings-call-table')
+      const thead = element('thead')
+      const headerRow = element('tr')
+      const columns = ['时间', '服务与任务', '状态', ...(hosted ? ['扣点', '回执余额'] : ['费用（USD）'])]
+      for (const title of columns) headerRow.append(element('th', '', title))
+      thead.append(headerRow)
+      table.append(thead)
+      const tbody = element('tbody')
+      for (const entry of entries) {
+        const row = element('tr')
+        const date = new Date(entry.stamp)
+        row.append(element('td', 'settings-call-time', Number.isNaN(date.getTime()) ? '—' : new Intl.DateTimeFormat('zh-CN', { timeZone: usage?.zone || 'Asia/Shanghai', hour: '2-digit', minute: '2-digit' }).format(date)))
+        const identity = element('td', 'settings-call-identity')
+        const model = (hosted && entry.usage?.model) || entry.model || '未知模型'
+        identity.append(element('strong', '', entry.profile || 'API'), element('span', 'settings-muted', `${model} · ${entry.label || entry.kind}`))
+        row.append(identity)
+        const status = ({ complete: '完成', pending: '处理中', uncertain: hosted ? '结果未确认' : '待核对', invalid: hosted ? '结果无效' : '待核对', rejected: '已拒绝', closed: '已核对' })[entry.status] ?? '失败'
+        row.append(element('td', '', status))
+        tbody.append(row)
+        if (hosted) {
+          row.append(element('td', 'settings-call-cost', points(entry.usage?.points)),
+            element('td', 'settings-call-cost', points(entry.usage?.remainingPoints)))
+          continue
+        }
+        const costCell = element('td', 'settings-call-cost')
+        if (entry.cost == null && entry.status !== 'pending' && entry.status !== 'rejected') {
+          const reconcile = element('form', 'settings-reconcile')
+          const costInput = element('input', 'settings-input')
+          costInput.type = 'number'
+          costInput.min = '0'
+          costInput.step = 'any'
+          costInput.placeholder = 'USD 账单'
+          costInput.setAttribute('aria-label', `填写 ${entry.profile || entry.model} 账单金额（USD）`)
+          costInput.required = true
+          const save = element('button', 'settings-text-button', '核对')
+          save.type = 'submit'
+          reconcile.append(costInput, save)
+          reconcile.addEventListener('submit', async event => {
+            event.preventDefault()
+            save.disabled = true
+            try {
+              await api(`/api/usage/${escapePath(entry.id)}`, { cost: Number(costInput.value) }, 'PUT')
+              statusMessage = '账单已核对。'
+              await loadUsage(day)
+            } catch (error) {
+              setStatus(error.message || '核对账单失败。', true)
+              save.disabled = false
+            }
+          })
+          costCell.append(reconcile)
+        } else {
+          costCell.textContent = entry.cost == null ? '处理中' : `$${Number(entry.cost).toFixed(4)}`
+        }
+        row.append(costCell)
+      }
+      table.append(tbody)
+      wrap.append(table)
+      calls.append(wrap)
+      if ((usage?.entries?.length ?? 0) > entries.length) calls.append(element('p', 'settings-hint', '仅显示最近 100 次调用。'))
+    }
+    section.append(calls)
+    panel.replaceChildren(section)
+  }
+
+  function appendStandaloneCosts(section, totals, dailyMoney) {
+    const costs = Number(totals.spent ?? 0) + Number(totals.estimated ?? 0) + Number(totals.reserved ?? 0)
+    const fraction = dailyMoney > 0 ? Math.min(100, costs / dailyMoney * 100) : 0
+    const cachedRatio = totals.cacheInput ? totals.cached / totals.cacheInput : null
     const budget = element('div', 'settings-budget-meter')
     const budgetHeader = element('div', 'settings-meter-heading')
     budgetHeader.append(element('strong', '', dailyMoney == null ? '美元预算尚未设置' : `今日预算 · $${Number(dailyMoney).toFixed(2)}`))
@@ -615,73 +798,7 @@ export function openSettings({ state: initialState, api, refresh }) {
     if (totals.reconciled) extra.push(`${count(totals.reconciled)} 次调用状态需核对`)
     if (extra.length) cacheCard.append(element('p', 'settings-usage-notes', extra.join('　·　')))
     section.append(cacheCard)
-
-    const calls = element('section', 'settings-calls')
-    const callsHeader = element('div', 'settings-card-heading')
-    callsHeader.append(element('h3', '', '调用记录'), element('span', 'settings-count', `${count(usage?.entries?.length)} 条`))
-    calls.append(callsHeader)
-    const entries = (usage?.entries ?? []).slice(0, 100)
-    if (!entries.length && !usageError) calls.append(element('p', 'settings-empty', '这一天还没有 API 调用。'))
-    if (entries.length) {
-      const wrap = element('div', 'settings-table-wrap')
-      const table = element('table', 'settings-call-table')
-      const thead = element('thead')
-      const headerRow = element('tr')
-      for (const text of ['时间', '服务与任务', '状态', '费用（USD）']) headerRow.append(element('th', '', text))
-      thead.append(headerRow)
-      table.append(thead)
-      const tbody = element('tbody')
-      for (const entry of entries) {
-        const row = element('tr')
-        const date = new Date(entry.stamp)
-        row.append(element('td', 'settings-call-time', Number.isNaN(date.getTime()) ? '—' : new Intl.DateTimeFormat('zh-CN', { timeZone: usage?.zone || 'Asia/Shanghai', hour: '2-digit', minute: '2-digit' }).format(date)))
-        const identity = element('td', 'settings-call-identity')
-        identity.append(element('strong', '', entry.profile || 'API'), element('span', 'settings-muted', `${entry.model || '未知模型'} · ${entry.label || entry.kind}`))
-        row.append(identity)
-        const status = ({ complete: '完成', pending: '处理中', uncertain: '待核对', invalid: '待核对', rejected: '已拒绝', closed: '已核对' })[entry.status] ?? '失败'
-        row.append(element('td', '', status))
-        const costCell = element('td', 'settings-call-cost')
-        if (entry.cost == null && entry.status !== 'pending' && entry.status !== 'rejected') {
-          const reconcile = element('form', 'settings-reconcile')
-          const costInput = element('input', 'settings-input')
-          costInput.type = 'number'
-          costInput.min = '0'
-          costInput.step = 'any'
-          costInput.placeholder = 'USD 账单'
-          costInput.setAttribute('aria-label', `填写 ${entry.profile || entry.model} 账单金额（USD）`)
-          costInput.required = true
-          const save = element('button', 'settings-text-button', '核对')
-          save.type = 'submit'
-          reconcile.append(costInput, save)
-          reconcile.addEventListener('submit', async event => {
-            event.preventDefault()
-            save.disabled = true
-            try {
-              await request('PUT', `/api/usage/${escapePath(entry.id)}`, { cost: Number(costInput.value) })
-              statusMessage = '账单已核对。'
-              await loadUsageForDay(day)
-            } catch (error) {
-              setStatus(error.message || '核对账单失败。', true)
-              save.disabled = false
-            }
-          })
-          costCell.append(reconcile)
-        } else {
-          costCell.textContent = entry.cost == null ? '处理中' : `$${Number(entry.cost).toFixed(4)}`
-        }
-        row.append(costCell)
-        tbody.append(row)
-      }
-      table.append(tbody)
-      wrap.append(table)
-      calls.append(wrap)
-      if ((usage?.entries?.length ?? 0) > entries.length) calls.append(element('p', 'settings-hint', '仅显示最近 100 次调用。'))
-    }
-    section.append(calls)
-    panel.replaceChildren(section)
   }
-
-  let usageError = ''
 
   function metric(title, value, detail) {
     const card = element('article', 'settings-metric')
@@ -689,37 +806,30 @@ export function openSettings({ state: initialState, api, refresh }) {
     return card
   }
 
-  async function loadUsageForDay(day) {
-    const panel = $('[data-panel="usage"]')
-    panel.setAttribute('aria-busy', 'true')
-    try {
-      usage = await api(`/api/usage${day ? `?day=${encodeURIComponent(day)}` : ''}`)
-      usageError = ''
-    } catch (error) {
-      usageError = error.message || '无法读取用量。'
-    } finally {
-      panel.setAttribute('aria-busy', 'false')
-      usagePanel()
-    }
-  }
-
   function backupPanel() {
     const panel = $('[data-panel="backup"]')
     const section = element('section', 'settings-card settings-backup-card')
     const intro = element('div', 'settings-card-heading')
     const title = element('div')
-    title.append(element('span', 'settings-eyebrow', '本地数据管理'), element('h2', '', '导出与恢复备份'))
+    if (!hosted) title.append(element('span', 'settings-eyebrow', '本地数据管理'))
+    title.append(element('h2', '', '导出与恢复备份'))
     intro.append(title)
-    section.append(intro, element('p', 'settings-lede', '整库备份包含故事、图片素材和服务商设置。出于安全考虑，API 密钥不会写入备份。'))
+    section.append(intro, element('p', 'settings-lede', hosted
+      ? '此故事库归当前 RPass 账户所有。可在本机与 RPass 故事库之间用备份转移故事和素材。'
+      : '整库备份包含故事、图片素材和服务商设置。出于安全考虑，API 密钥不会写入备份。本机与 RPass 故事库独立，可用备份手动迁移故事和素材。'))
 
     const actions = element('div', 'settings-backup-actions')
+    const modeField = field('相同 ID 的游戏', 'mode', 'text', { choices: [['copy', '导入为新副本'], ['replace', hosted ? '覆盖本账户存档' : '覆盖本机存档']] })
+    const settingsField = hosted ? null : checkbox('同时恢复 API 配置与预算设置', 'profiles')
+    section.append(modeField)
+    if (settingsField) section.append(settingsField)
     const exportButton = element('button', 'settings-button settings-button-primary', '下载整库备份')
     exportButton.type = 'button'
     exportButton.addEventListener('click', async () => {
       exportButton.disabled = true
       try {
         const backup = await api('/api/backup')
-        const blob = new Blob([JSON.stringify(backup, null, 2)], { type: 'application/json' })
+        const blob = new Blob([JSON.stringify(hosted ? storyBackup(backup) : backup, null, 2)], { type: 'application/json' })
         const href = URL.createObjectURL(blob)
         const link = element('a')
         link.href = href
@@ -750,6 +860,7 @@ export function openSettings({ state: initialState, api, refresh }) {
       if (!file) return
       let backup
       try {
+        if (file.size > 128 * 1024 * 1024) throw new Error('备份超过 128 MiB，请分游戏导入。')
         backup = JSON.parse(await file.text())
         if (backup.format !== 'zheye' || backup.version !== 1 || !Array.isArray(backup.stories) || !Array.isArray(backup.media)) {
           throw new Error('这不是有效的折页整库备份。')
@@ -759,13 +870,14 @@ export function openSettings({ state: initialState, api, refresh }) {
         fileInput.value = ''
         return
       }
-      const replace = window.confirm(`恢复 ${backup.stories.length} 个故事？\n\n选择「确定」将替换本地同 ID 故事。选择「取消」将导入为新副本。`)
-      const restoreProfiles = window.confirm('同时恢复备份中的服务商和预算设置？\n\nAPI 密钥不会从备份恢复，现有密钥会保留。')
+      const mode = modeField.querySelector('select').value
+      const restoreProfiles = settingsField?.querySelector('input').checked
+      const library = hosted ? '本账户' : '本机'
+      if (mode === 'replace' && !window.confirm(`用备份中的 ${backup.stories.length} 部游戏覆盖相同 ID 的${library}存档？`)) { fileInput.value = ''; return }
       importButton.disabled = true
       try {
-        const mode = replace ? 'replace' : 'merge'
         const query = `?mode=${mode}${restoreProfiles ? '&settings=1' : ''}`
-        await syncState(await api(`/api/backup${query}`, backup))
+        await syncState(await api(`/api/backup${query}`, hosted ? storyBackup(backup) : backup))
         statusMessage = `备份已恢复，共导入 ${backup.stories.length} 个故事。`
         render()
       } catch (error) {
@@ -778,26 +890,19 @@ export function openSettings({ state: initialState, api, refresh }) {
     actions.append(exportButton, importButton, fileInput)
     section.append(actions)
     const note = element('aside', 'settings-backup-note')
-    note.append(element('strong', '', '恢复说明'), element('p', '', '同 ID 故事默认导入为副本，可避免覆盖现有内容。选择替换模式时才会覆盖同 ID 故事。'))
+    note.append(element('strong', '', '恢复说明'), element('p', '', hosted
+      ? '导入仅恢复故事与素材。同 ID 故事默认导入为副本，选择覆盖时才会替换已有故事。'
+      : '同 ID 故事默认导入为副本，可避免覆盖现有内容。选择替换模式时才会覆盖同 ID 故事。'))
     section.append(note)
     panel.replaceChildren(section)
   }
 
-  async function request(method, path, body) {
-    if (method === 'GET' || method === 'POST') return api(path, body)
-    const response = await fetch(path, {
-      method,
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(body),
-      credentials: 'same-origin',
-    })
-    const result = await response.json()
-    if (!response.ok) throw new Error(result.error || `请求失败（HTTP ${response.status}）。`)
-    return result
-  }
-
   function render() {
-    profileForm()
+    if (hosted) rpassPanel()
+    else {
+      profileForm()
+      catalogPanel()
+    }
     budgetForm()
     usagePanel()
     backupPanel()
@@ -824,7 +929,7 @@ export function openSettings({ state: initialState, api, refresh }) {
         End: tabs.length - 1,
       }
       const next = keyTargets[event.key]
-      if (next < 0) return
+      if (next == null || next < 0) return
       event.preventDefault()
       tabs[next].focus()
       setTab(tabs[next].dataset.tab)
@@ -832,6 +937,5 @@ export function openSettings({ state: initialState, api, refresh }) {
   }
   render()
   dialog.showModal()
-  void loadUsageForDay('')
   return dialog
 }
